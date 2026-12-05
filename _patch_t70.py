@@ -1,7 +1,7 @@
 """T70 (05/12; pedido do John): na imagem da prévia do link, o logo CARLOSTUR do site no centro, no lugar do nome
 escrito (o resto igual à T65: foto escurecida, "FRETAMENTO DE ÔNIBUS · DESDE ano", traço e cidade). Se o nome
 publicado no painel for outro, volta a ser escrito. Ícone da aba: ônibus de frente (ferramentas/gera_icones.py gera
-favicon.svg/.ico, apple-touch-icon.png e os PNG do logo). ?v=2 nos ícones para o navegador trocar.
+favicon.svg/.ico, apple-touch-icon.png e os PNG do logo). ?v=3 nos ícones para o navegador trocar (05/12: o ícone virou o G8 realista de frente, gerado no Runway da foto real).
 Antes tentei o G8 grande no meio; o John não gostou (05/12). Rodar depois do _patch_t69.py."""
 import re
 f = "app/app.py"
@@ -35,6 +35,6 @@ for f in ("site/index.html", "site/painel.html", "site/privacidade.html", "site/
     s = open(f, encoding="utf-8").read()
     n = len(re.findall(r'href="/(favicon\.ico|favicon\.svg|apple-touch-icon\.png)"', s))
     assert n, f
-    s = re.sub(r'href="/(favicon\.ico|favicon\.svg|apple-touch-icon\.png)"', r'href="/\1?v=2"', s)
+    s = re.sub(r'href="/(favicon\.ico|favicon\.svg|apple-touch-icon\.png)"', r'href="/\1?v=3"', s)
     open(f, "w", encoding="utf-8", newline="\n").write(s)
 print("ok T70")
