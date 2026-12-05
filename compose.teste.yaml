@@ -3,6 +3,8 @@
 #   docker compose -f compose.teste.yaml logs tunel | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com'
 #   docker exec -it carlostur-teste python app.py usuario voce@exemplo.com "Teste" --tlh
 # Banco e fotos próprios em ./dados-teste (fora do Git). O link aleatório muda a cada vez que o túnel reinicia.
+# "Unauthorized: Tunnel not found" no log = o Cloudflare apagou o túnel rápido (PC dormiu ou ficou muito tempo sem conexão).
+#   Criar um túnel novo (link novo): docker compose -f compose.teste.yaml up -d --force-recreate tunel
 # Também abre direto em http://localhost:8012
 name: carlostur-teste
 services:

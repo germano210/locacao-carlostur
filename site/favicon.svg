@@ -1,1 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#23668e"/><g fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" transform="translate(6.4 6.4) scale(2.133)"><rect x="2.5" y="6" width="19" height="10.5" rx="2.2"/><path d="M2.5 11h19M7 6v5M12 6v5M17 6v5"/><circle cx="7" cy="17.5" r="1.6"/><circle cx="17" cy="17.5" r="1.6"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="14" fill="#23668e"/>
+<path d="M13 19h-3.2a1.6 1.6 0 0 0-1.6 1.6V29M51 19h3.2a1.6 1.6 0 0 1 1.6 1.6V29" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/>
+<rect x="13" y="8" width="38" height="44" rx="7" fill="#fff"/>
+<rect x="17" y="12" width="30" height="8" rx="2.2" fill="#23668e"/>
+<rect x="17" y="23" width="30" height="14" rx="2.6" fill="#23668e"/>
+<rect x="18" y="42" width="7" height="4" rx="2" fill="#f08a24"/><rect x="39" y="42" width="7" height="4" rx="2" fill="#f08a24"/>
+<rect x="27.5" y="42.5" width="9" height="3" rx="1.5" fill="#23668e"/>
+<rect x="16" y="52" width="7" height="5" rx="1.6" fill="#0b2a3d"/><rect x="41" y="52" width="7" height="5" rx="1.6" fill="#0b2a3d"/>
+</svg>

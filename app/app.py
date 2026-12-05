@@ -340,13 +340,145 @@ def ano_publicado() -> int:
 
 @app.api_route("/", methods=["GET", "HEAD"])
 @app.api_route("/index.html", methods=["GET", "HEAD"])
-def inicio():
+def inicio(req: Request):
     f = SITE / "index.html"
     m = f.stat().st_mtime
     if _IDX["m"] != m:
         _IDX.update(m=m, t=f.read_text(encoding="utf-8"))
     ano = ano_publicado()
-    return HTMLResponse(_IDX["t"].replace("desde 2001", f"desde {ano}").replace("</head>", ficha_google(ano) + "\n</head>", 1))
+    _, v = og_atual()
+    t = _IDX["t"].replace("desde 2001", f"desde {ano}").replace("</head>", ficha_google(ano) + "\n</head>", 1)
+    return HTMLResponse(t.replace("{{ORIGEM}}", origem_publica(req)).replace("{{OGV}}", v))
+
+
+# ---------------- T64 · prévia do link ----------------
+RE_HOST = re.compile(r"[a-z0-9.-]{1,253}(:\d{1,5})?")
+
+
+def origem_publica(req: Request) -> str:
+    """https://domínio de quem pediu a página, para a prévia do link (as redes exigem endereço completo).
+    Só domínios conhecidos; Host estranho cai no domínio oficial (nada de fora entra na página)."""
+    host = (req.headers.get("host") or "").strip().lower()
+    nome = host.split(":")[0]
+    conhecido = RE_HOST.fullmatch(host) and (
+        any(o.split("://", 1)[-1].lower() == host for o in ORIGENS) or nome in ("localhost", "127.0.0.1")
+        or (TUNEL_TESTE and re.fullmatch(r"[a-z0-9-]+\.trycloudflare\.com", host)))
+    if not conhecido:
+        return URL_SITE
+    https = req.headers.get("x-forwarded-proto", "").split(",")[0].strip() == "https" or (HTTPS and nome not in ("localhost", "127.0.0.1"))
+    return ("https://" if https else "http://") + host
+
+
+OG_PADRAO = SITE / "assets" / "og.jpg"          # reserva, se a geração falhar
+OG_FUNDO = SITE / "assets" / "scene-static.webp"  # fundo padrão: o cenário do site (desenho da TLH)
+OG_DIR = DATA / "og"; OG_DIR.mkdir(exist_ok=True)
+OG_MODELO = "3"                                   # mudar quando mudar o desenho: gera de novo para todo mundo
+OG_LOCK = threading.Lock()
+
+
+def og_fundo(rel) -> pathlib.Path:
+    """Foto de fundo escolhida no painel: só do próprio site (assets/...) ou das fotos enviadas (/midia/...)."""
+    rel = str(rel or "")
+    if re.fullmatch(r"assets/[a-z0-9_/-]{1,80}\.(webp|jpg)", rel):
+        p = (SITE / rel).resolve()
+        if p.is_file() and SITE in p.parents:
+            return p
+    m = re.fullmatch(r"/midia/([A-Za-z0-9_-]{1,80}\.(webp|jpg))", rel)
+    if m and (MIDIA / m.group(1)).is_file():
+        return MIDIA / m.group(1)
+    return OG_FUNDO
+
+
+def gera_og(fundo: pathlib.Path, nome: str, ano: int, dest: pathlib.Path):
+    from PIL import Image, ImageDraw, ImageFont, ImageOps
+    W, H = 1200, 630
+    im = ImageOps.fit(Image.open(fundo).convert("RGB"), (W, H), Image.LANCZOS)
+    veu = Image.new("L", (W, H))                    # véu quase preto: mais escuro no centro e embaixo
+    px = veu.load()
+    for y in range(H):
+        for x in range(0, W, 4):
+            dx, dy = (x - W / 2) / (W / 2), (y - H / 2) / (H / 2)
+            a = int(150 + 55 * max(0.0, 1 - (dx * dx * .6 + dy * dy)) + 40 * (y / H))
+            for k in range(4):
+                px[x + k, y] = min(a, 235)
+    im = Image.composite(Image.new("RGB", (W, H), (9, 14, 22)), im, veu)
+    d = ImageDraw.Draw(im)
+    F = lambda p, t: ImageFont.truetype(str(SITE / "fonts" / f"poppins-{p}-latin.woff2"), t)
+    def centro(y, txt, fonte, cor, esp=0):
+        larg = sum(d.textlength(c, font=fonte) for c in txt) + esp * (len(txt) - 1)
+        x = (W - larg) / 2
+        for c in txt:
+            d.text((x, y), c, font=fonte, fill=cor)
+            x += d.textlength(c, font=fonte) + esp
+    nome = (nome or "Carlos Tur").strip()[:28]
+    if nome.lower().replace(" ", "") == "carlostur":   # T70: o logo do site no lugar do nome escrito
+        lg = Image.open(SITE / "assets" / "logo-carlostur.png").convert("RGBA")
+        lw = 760
+        lg = lg.resize((lw, round(lg.height * lw / lg.width)), Image.LANCZOS)
+        base = im.convert("RGBA"); base.alpha_composite(lg, ((W - lw) // 2, 196)); im = base.convert("RGB"); d = ImageDraw.Draw(im)
+    else:
+        tam = 88
+        while tam > 48 and d.textlength(nome, font=F("600", tam)) > 980:
+            tam -= 4
+        centro(178, nome, F("600", tam), (255, 254, 248))
+    centro(318, f"FRETAMENTO DE ÔNIBUS · DESDE {ano}", F("500", 25), (138, 188, 216), esp=4)
+    d.rounded_rectangle((W / 2 - 34, 382, W / 2 + 34, 385), radius=2, fill=(138, 188, 216))
+    centro(414, "Santo Antônio da Patrulha · RS", F("400", 29), (238, 234, 224))
+    tmp = dest.with_suffix(".tmp")
+    im.save(tmp, "JPEG", quality=82, optimize=True, progressive=True)
+    tmp.replace(dest)
+
+
+def og_atual():
+    """(arquivo, versão) da imagem da prévia. A versão vem do que vai na imagem: muda quando o painel publica outra coisa."""
+    pub = ((estado()[0] or {}).get("empresa") or {}).get("pub") or {}
+    fundo, ano, nome = og_fundo(pub.get("og")), ano_publicado(), str(pub.get("nome") or "Carlos Tur")
+    return og_arquivo(fundo, nome, ano)
+
+
+def og_arquivo(fundo, nome, ano, pasta=OG_DIR, fica=4):
+    st = fundo.stat()
+    v = hashlib.sha256(f"{OG_MODELO}|{fundo}|{st.st_mtime_ns}|{nome}|{ano}".encode()).hexdigest()[:10]
+    pasta.mkdir(exist_ok=True)
+    dest = pasta / f"og-{v}.jpg"
+    if not dest.is_file():
+        try:
+            with OG_LOCK:
+                if not dest.is_file():
+                    gera_og(fundo, nome, ano, dest)
+                    velhos = sorted(pasta.glob("og-*.jpg"), key=lambda p: p.stat().st_mtime)[:-fica]
+                    for p in velhos:
+                        p.unlink(missing_ok=True)
+        except Exception as e:  # sem imagem nova a prévia continua com a reserva
+            print("og: não gerou", type(e).__name__, e, file=sys.stderr)
+            st = OG_PADRAO.stat()
+            return OG_PADRAO, hashlib.sha256(f"{st.st_mtime_ns}:{st.st_size}".encode()).hexdigest()[:10]
+    return dest, v
+
+
+@app.get("/api/og-previa")
+def og_previa(req: Request):
+    """T66: a prévia que o painel mostra antes de publicar (foto de fundo, nome e ano ainda não publicados)."""
+    u, e = logado(req)
+    if e:
+        return e
+    p = req.query_params
+    try:
+        ano = int(p.get("ano") or "")
+        assert 1900 < ano <= time.gmtime().tm_year
+    except (ValueError, AssertionError):
+        ano = ano_publicado()
+    nome = re.sub(r"\s+", " ", str(p.get("nome") or "")).strip()[:28] or "Carlos Tur"
+    f, _ = og_arquivo(og_fundo(p.get("og")), nome, ano, OG_DIR / "previa", 12)
+    return FileResponse(f, media_type="image/jpeg")
+
+
+@app.api_route("/og.jpg", methods=["GET", "HEAD"])
+def og_imagem(req: Request):
+    f, v = og_atual()
+    longo = req.query_params.get("v") == v   # endereço com a versão certa nunca muda
+    return FileResponse(f, media_type="image/jpeg",
+                        headers={"Cache-Control": "public, max-age=31536000, immutable" if longo else "public, max-age=300"})
 
 
 WA_PADRAO = "5551997976191"  # WhatsApp da Carlos Tur (o mesmo padrão do site)
@@ -366,8 +498,8 @@ def ficha_google(ano: int) -> str:
     emp = {
         "@type": "TravelAgency", "@id": f"{URL_SITE}/#empresa", "name": "Carlos Tur", "alternateName": "CarlosTur",
         "legalName": "C. P. dos Santos Transporte Ltda", "taxID": "04.142.546/0001-38",
-        "description": "Fretamento de ônibus para excursões e turismo em grupo.",
-        "url": f"{URL_SITE}/", "logo": f"{URL_SITE}/apple-touch-icon.png", "image": f"{URL_SITE}/assets/og.jpg",
+        "description": "Fretamento de vans e de ônibus para excursões, turismo e transporte de funcionários.",
+        "url": f"{URL_SITE}/", "logo": f"{URL_SITE}/assets/logo-carlostur-escuro.png", "image": f"{URL_SITE}/og.jpg",
         "telephone": tel, "foundingDate": str(ano),
         "address": {"@type": "PostalAddress", "addressLocality": "Santo Antônio da Patrulha", "addressRegion": "RS", "addressCountry": "BR"},
         "contactPoint": {"@type": "ContactPoint", "telephone": tel, "contactType": "customer service",

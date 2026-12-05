@@ -283,3 +283,50 @@ def test_ficha_do_google():  # T57
     g = ficha()
     assert g["TravelAgency"]["telephone"] == "+55 51 3662-1234" and g["TravelAgency"]["foundingDate"] == "2001"
     assert "<lastmod>" in cliente().get("/sitemap.xml").text
+
+
+def test_previa_do_link():  # T64
+    import re as R
+    from PIL import Image
+    def og(**hd):
+        t = cliente().get("/", headers=hd).text
+        return dict(R.findall(r'<meta property="og:(image|url|title)" content="([^"]*)"', t)), t
+    m, t = og(host="carlostur.com.br", **{"x-forwarded-proto": "https"})
+    assert R.fullmatch(r"https://carlostur\.com\.br/og\.jpg\?v=[0-9a-f]{10}", m["image"]) and m["url"] == "https://carlostur.com.br/"
+    assert "{{" not in t and m["title"] == "CarlosTur"
+    m2, _ = og(host="evil.example", **{"x-forwarded-proto": "https"})          # Host estranho não entra na página
+    assert m2["image"].startswith("https://carlostur.com.br/og.jpg?v=")
+    m3, _ = og(host='x"><script>', )
+    assert m3["url"] == "https://carlostur.com.br/"
+    m4, _ = og()                                                                # teste local
+    assert m4["url"] == "http://localhost/"
+    v = m["image"].split("v=")[1]
+    r = cliente().get("/og.jpg?v=" + v)
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and "immutable" in r.headers["cache-control"]
+    assert len(r.content) < 300_000 and Image.open(io.BytesIO(r.content)).size == (1200, 630)
+    assert "immutable" not in cliente().get("/og.jpg").headers["cache-control"]
+
+
+def test_imagem_da_previa_muda_com_o_painel():  # T65
+    import re as R
+    c = pronto()
+    v0 = R.search(r"og\.jpg\?v=([0-9a-f]{10})", cliente().get("/").text).group(1)
+    def publica(pub):
+        v = c.get("/api/painel").json()["versao"]
+        assert c.put("/api/painel", json={"dados": {"frota": [], "empresa": {"pub": pub}}, "versao": v}, headers=h(c)).status_code == 200
+        return R.search(r"og\.jpg\?v=([0-9a-f]{10})", cliente().get("/").text).group(1)
+    v1 = publica({"desde": "1999", "og": "assets/g8-ext.webp"})
+    assert v1 != v0 and cliente().get("/og.jpg?v=" + v1).headers["cache-control"].endswith("immutable")
+    assert (A.OG_DIR / f"og-{v1}.jpg").is_file()
+    for ruim in ("assets/../../app/app.py", "/midia/../carlostur.sqlite3", "https://evil.example/x.jpg"):
+        assert A.og_fundo(ruim) == A.OG_FUNDO
+    assert publica({"desde": "1999", "og": "assets/../../app/app.py"}) == publica({"desde": "1999"})
+
+
+def test_previa_no_painel():  # T66
+    c = pronto()
+    assert cliente().get("/api/og-previa").status_code == 401
+    r = c.get("/api/og-previa", params={"og": "assets/g8-ext.webp", "nome": "Carlos  Tur", "ano": "1998"})
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg" and r.headers["cache-control"] == "no-store"
+    assert c.get("/api/og-previa", params={"og": "../../etc/passwd", "ano": "abc"}).status_code == 200
+    assert len(list((A.OG_DIR / "previa").glob("og-*.jpg"))) >= 1

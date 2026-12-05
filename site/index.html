@@ -3,23 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Carlos Tur · Fretamento de ônibus e turismo | Santo Antônio da Patrulha, RS</title>
-<meta name="description" content="Fretamento de ônibus para excursões e turismo em grupo com a Carlos Tur, de Santo Antônio da Patrulha (RS). Veja o ônibus por dentro, a rota e peça o orçamento no WhatsApp.">
-<meta property="og:title" content="Carlos Tur | desde 2001">
-<meta property="og:description" content="Fretamento de ônibus para o seu grupo. Orçamento no WhatsApp.">
-<meta property="og:image" content="https://carlostur.com.br/assets/og.jpg">
-<meta property="og:image:width" content="1200">
-<meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Ônibus da Carlos Tur na estrada">
-<meta property="og:url" content="https://carlostur.com.br/">
+<title>CarlosTur</title>
+<meta name="description" content="Fretamento de vans e de ônibus para excursões, turismo e transporte de funcionários, com sede em Santo Antônio da Patrulha (RS). Orçamento no WhatsApp.">
 <meta property="og:type" content="website">
 <meta property="og:locale" content="pt_BR">
-<meta property="og:site_name" content="Carlos Tur">
+<meta property="og:site_name" content="CarlosTur">
+<meta property="og:title" content="CarlosTur">
+<meta property="og:description" content="Fretamento de vans e de ônibus para excursões, turismo e transporte de funcionários, com sede em Santo Antônio da Patrulha (RS). Orçamento no WhatsApp.">
+<meta property="og:url" content="{{ORIGEM}}/">
+<meta property="og:image" content="{{ORIGEM}}/og.jpg?v={{OGV}}">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="CarlosTur, fretamento de vans e ônibus desde 2001, Santo Antônio da Patrulha">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://carlostur.com.br/">
-<link rel="icon" href="/favicon.ico" sizes="32x32">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicon.ico?v=2" sizes="32x32">
+<link rel="icon" href="/favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=2">
 
 <meta name="theme-color" content="#8fbad6">
 <link rel="stylesheet" href="fonts/poppins.css">
@@ -7877,6 +7878,27 @@ async function enterBus() {
 }
 $('#insideBtn').addEventListener('click', enterBus);
 $('#stInside').addEventListener('click', enterBus);
+/* T68: teclado no PC. Setas rolam a janela aberta; Enter sem foco abre o Contato rápido. */
+document.addEventListener('keydown', e => {
+  if (e.defaultPrevented || e.ctrlKey || e.altKey || e.metaKey || e.shiftKey || e.isComposing) return;
+  const a = document.activeElement;
+  if (a && a.matches('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+  const cp = $('#chipPop'), lb = $('#lightbox'), cpOn = cp && !cp.hidden;
+  const passo = { ArrowDown: .2, ArrowUp: -.2, PageDown: .85, PageUp: -.85 }[e.key];
+  if (passo) {
+    const box = (cpOn && cp.querySelector('.cp-body')) || (openSheetEl && openSheetEl.querySelector('.sheet-body'));
+    if (!box) return;                                   // sem janela: a página rola como sempre
+    e.preventDefault();
+    const suave = !matchMedia('(prefers-reduced-motion: reduce)').matches && !e.repeat;
+    box.scrollBy({ top: passo * box.clientHeight, behavior: suave ? 'smooth' : 'auto' });
+    return;
+  }
+  if (e.key !== 'Enter' || (a && a !== document.body && a !== document.documentElement)) return;
+  const R = document.documentElement.classList;
+  if (openSheetEl || cpOn || (lb && !lb.hidden) || ['in-tour', 'rm-full-on', 'pick-on', 'intro', 'incomp', 'cena'].some(c => R.contains(c))) return;
+  const q = $('#heroQuote');
+  if (q && q.offsetParent) { e.preventDefault(); q.click(); }
+});
 // passeio por dentro: botões "Fotos reais" e "Contato rápido"
 document.addEventListener('tourphotos', () => { openLightbox(current.photos.filter(p => !/-ext$/.test(p[0])), 0); track('photo_open', { bus: current.id, from: 'tour' }); });
 document.addEventListener('tourquote', () => Quote.open({ from: 'tour' }));
@@ -7978,6 +8000,7 @@ if (location.hash === '#debug') {
 // 13b: sem WebGL, WebGL por software ou aparelho que não passa de ~20 quadros/s: o cenário vira o vídeo em loop gravado dele (vivo, com sombras)
 function toLoop(why) {
   if (root.classList.contains('no-gl')) return;
+  if (/^(lento|caiu)/.test(why)) { try { localStorage.setItem('ct-cena', JSON.stringify({ m: 'video', t: Date.now() })); } catch (e) { /* sem armazenamento */ } }   // T69
   try { World.stop(); } catch (e) { /* ignora */ }
   try { StageCopy.off(); } catch (e) { /* ignora */ }
   root.classList.remove('gl-on'); root.classList.add('no-gl');
@@ -8016,6 +8039,9 @@ function fpsTick(now) {
     const phResize = () => { if (!root.classList.contains('scene-ready')) World.place(ph); };
     addEventListener('resize', phResize);
     if (window.CT_LEVE) throw new Error('modo leve');   // sem WebGL: imagem leve no lugar do cenário 3D
+    if (!CENA && !/[?&](gl|completo)\b/.test(location.search)) {   // T69: o 3D ficou lento aqui há pouco: abre direto no vídeo, sem testar de novo
+      try { const m = JSON.parse(localStorage.getItem('ct-cena') || 'null'); if (m && m.m === 'video' && Date.now() - m.t < 3 * 864e5) { window.__lembrado = true; throw new Error('lembrado'); } } catch (e) { if (window.__lembrado) throw e; }
+    }
     worldOK = await World.init({ canvas: $('#sceneCv'), host: $('#sceneVids') }, 'assets/');
     if (!worldOK) throw new Error('sem WebGL2');
     if (!CENA) { await Promise.race([preloadAll, new Promise(r => setTimeout(r, 8000))]);   // v23: fotos e fontes prontas antes dos ônibus
@@ -8046,7 +8072,7 @@ function fpsTick(now) {
       toParent({ cena: 'ok', modo: 'foto' });   // T53: fundo do login do painel
       loadDone($('#stLoad'));
       setTimeout(() => endIntro('sem-webgl'), 700);
-    } else toLoop(window.__soft ? 'software' : 'sem-webgl');   // T50: sem WebGL (ou WebGL por software) = o vídeo do cenário
+    } else toLoop(window.__lembrado ? 'lembrado' : window.__soft ? 'software' : 'sem-webgl');   // T50: sem WebGL (ou WebGL por software) = o vídeo do cenário
   }
   track('reveal', { gl: worldOK });
 })();
